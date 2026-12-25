@@ -1,1 +1,1656 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>星語日報 StarDaily｜你的每日星座推播</title>
 
+  <!-- PWA 基本 Meta 設定 -->
+  <meta name="theme-color" content="#070B19" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="星語日報" />
+  <meta name="description" content="專為台灣年輕人設計的每日星座推播 App，設定一次，每天準時給你最對味的開局提醒。" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%237C3AED'/%3E%3Cstop offset='100%25' stop-color='%230EA5E9'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='100' height='100' rx='24' fill='url(%23g)'/%3E%3Ctext x='50' y='67' font-size='52' text-anchor='middle' fill='white'%3E%E2%9C%A6%3C/text%3E%3C/svg%3E" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Noto Sans TC & Outfit -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans TC"', 'sans-serif'],
+            num: ['"Outfit"', '"Noto Sans TC"', 'sans-serif'],
+          },
+          animation: {
+            'pulse-slow': 'pulse 7s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+            'fade-up': 'fadeUp 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards',
+            'float': 'float 4.5s ease-in-out infinite',
+          },
+          keyframes: {
+            fadeUp: {
+              '0%': { opacity: '0', transform: 'translateY(12px)' },
+              '100%': { opacity: '1', transform: 'translateY(0)' },
+            },
+            float: {
+              '0%, 100%': { transform: 'translateY(0px)' },
+              '50%': { transform: 'translateY(-5px)' },
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background: radial-gradient(circle at top, #0E1635 0%, #060916 55%, #03050C 100%);
+    }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    #starfield {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .glass-card {
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.03) 100%);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .meter-fill {
+      transition: width 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .gauge-circle {
+      transition: stroke-dashoffset 1s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* 擬真 iPhone 推播橫幅動畫 */
+    #push-banner {
+      transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
+    }
+    #push-banner.banner-hidden {
+      transform: translate(-50%, -140%);
+      opacity: 0;
+      pointer-events: none;
+    }
+    #push-banner.banner-visible {
+      transform: translate(-50%, 0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+  </style>
+</head>
+<body class="text-slate-100 font-sans antialiased selection:bg-violet-500/30 selection:text-violet-100 overflow-x-hidden min-h-screen">
+
+  <!-- 動態星空背景 -->
+  <canvas id="starfield"></canvas>
+
+  <!-- 柔和星雲光暈 -->
+  <div class="fixed inset-0 pointer-events-none overflow-hidden z-0">
+    <div class="absolute -top-28 -left-24 w-80 h-80 bg-violet-600/20 rounded-full blur-3xl animate-pulse-slow"></div>
+    <div class="absolute top-1/3 -right-28 w-80 h-80 bg-sky-500/15 rounded-full blur-3xl animate-pulse-slow" style="animation-delay: 2.5s;"></div>
+    <div class="absolute bottom-12 left-1/4 w-72 h-72 bg-indigo-500/15 rounded-full blur-3xl animate-pulse-slow" style="animation-delay: 4.5s;"></div>
+  </div>
+
+  <!-- ==================== 擬真 iPhone 鎖定畫面推播通知橫幅 ==================== -->
+  <div id="push-banner" class="banner-hidden fixed top-4 left-1/2 w-[calc(100%-1.5rem)] max-w-[400px] z-[70] cursor-pointer">
+    <div class="rounded-[26px] p-3.5 bg-[#121933]/92 backdrop-blur-2xl border border-white/20 shadow-[0_20px_50px_rgba(0,0,0,0.65)]">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-500 via-fuchsia-500 to-sky-400 flex items-center justify-center text-white text-lg font-bold shadow-lg shadow-violet-500/30 shrink-0">
+          ✦
+        </div>
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-white tracking-wide truncate">星語日報 StarDaily</span>
+            <span id="banner-time" class="text-[11px] font-num text-slate-400 shrink-0">現在・07:30</span>
+          </div>
+          <p id="banner-title" class="text-xs font-bold text-violet-200 mt-0.5 truncate">♈ 牡羊座今日運勢 ★★★★☆｜搭話成功率 88%</p>
+          <p id="banner-body" class="text-xs text-slate-200/95 leading-snug mt-0.5 line-clamp-2">別再腦補小劇場了，今天直接行動比想一百種劇本都有用。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 輕量提示 -->
+  <div id="toast" class="fixed bottom-24 left-1/2 -translate-x-1/2 z-[65] px-4 py-2.5 rounded-full bg-slate-900/95 border border-violet-400/40 text-xs font-bold text-white shadow-2xl opacity-0 pointer-events-none transition-all duration-300 translate-y-2 whitespace-nowrap">
+    提示訊息
+  </div>
+
+  <!-- ==================== 首次開啟引導流程 (Onboarding) ==================== -->
+  <div id="onboarding-overlay" class="hidden fixed inset-0 z-50 bg-[#050814]/95 backdrop-blur-xl overflow-y-auto">
+    <div class="max-w-md mx-auto min-h-screen flex flex-col justify-between px-5 py-7">
+      <!-- 頂部進度條 -->
+      <div>
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2">
+            <span class="inline-flex items-center justify-center w-7 h-7 rounded-xl bg-gradient-to-br from-violet-500 to-sky-400 text-white text-sm shadow-lg shadow-violet-500/30">✦</span>
+            <span class="text-sm font-bold tracking-wide text-white">星語日報 <span class="font-num text-xs text-violet-300">StarDaily</span></span>
+          </div>
+          <span id="ob-step-label" class="text-xs font-num font-bold text-slate-400">STEP 1 / 3</span>
+        </div>
+        <div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+          <div id="ob-progress-bar" class="h-full rounded-full bg-gradient-to-r from-violet-500 to-sky-400 transition-all duration-500" style="width: 33.3%"></div>
+        </div>
+      </div>
+
+      <!-- 步驟內容容器 -->
+      <div class="my-6 flex-1 flex flex-col justify-center">
+
+        <!-- STEP 1: 選擇你的星座 -->
+        <div id="ob-step-1" class="space-y-5 animate-fade-up">
+          <div>
+            <span class="inline-block px-3 py-1 rounded-full text-[11px] font-bold bg-violet-500/20 text-violet-200 border border-violet-400/30 mb-2">設定一次，每天自動叫你</span>
+            <h2 class="text-2xl font-black text-white leading-tight">先選一下，<br>你是哪個星座？</h2>
+            <p class="text-xs text-slate-400 mt-1.5">之後打開 App 就會直接進入你的專屬運勢，不用每次滑老半天。</p>
+          </div>
+          <div id="ob-zodiac-grid" class="grid grid-cols-3 gap-2.5">
+            <!-- JS 動態生成 12 星座卡 -->
+          </div>
+        </div>
+
+        <!-- STEP 2: 選擇推播語氣風格 -->
+        <div id="ob-step-2" class="hidden space-y-5 animate-fade-up">
+          <div>
+            <span class="inline-block px-3 py-1 rounded-full text-[11px] font-bold bg-sky-500/20 text-sky-200 border border-sky-400/30 mb-2">決定每天叫醒你的口氣</span>
+            <h2 class="text-2xl font-black text-white leading-tight">你喜歡哪種<br>每日推播風格？</h2>
+            <p class="text-xs text-slate-400 mt-1.5">語氣決定運勢與鎖定畫面通知的說話方式，之後隨時可以換。</p>
+          </div>
+          <div id="ob-tone-list" class="space-y-3">
+            <!-- JS 動態生成三種語氣 -->
+          </div>
+        </div>
+
+        <!-- STEP 3: 設定每日通知時間與權限 -->
+        <div id="ob-step-3" class="hidden space-y-5 animate-fade-up">
+          <div>
+            <span class="inline-block px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 mb-2">最後一步</span>
+            <h2 class="text-2xl font-black text-white leading-tight">每天幾點<br>把今日運勢送給你？</h2>
+            <p class="text-xs text-slate-400 mt-1.5">挑一個你最常滑手機的黃金時段，開局前先看一眼。</p>
+          </div>
+
+          <!-- 快捷時間按鈕 -->
+          <div class="grid grid-cols-2 gap-2.5" id="ob-time-presets">
+            <button type="button" data-time="07:00" class="ob-time-btn p-3.5 rounded-2xl border text-left transition active:scale-95 bg-white/5 border-white/10">
+              <div class="text-base font-extrabold font-num text-white">07:00</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">☀️ 起床滑手機</div>
+            </button>
+            <button type="button" data-time="07:30" class="ob-time-btn p-3.5 rounded-2xl border text-left transition active:scale-95 bg-violet-500/25 border-violet-400">
+              <div class="text-base font-extrabold font-num text-white">07:30</div>
+              <div class="text-[11px] text-violet-200 mt-0.5">🚌 通勤路上</div>
+            </button>
+            <button type="button" data-time="08:00" class="ob-time-btn p-3.5 rounded-2xl border text-left transition active:scale-95 bg-white/5 border-white/10">
+              <div class="text-base font-extrabold font-num text-white">08:00</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">🏫 剛到學校／公司</div>
+            </button>
+            <button type="button" data-time="22:00" class="ob-time-btn p-3.5 rounded-2xl border text-left transition active:scale-95 bg-white/5 border-white/10">
+              <div class="text-base font-extrabold font-num text-white">22:00</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">🌙 睡前偷看</div>
+            </button>
+          </div>
+
+          <!-- 自訂時間 -->
+          <div class="rounded-2xl p-4 bg-white/[0.04] border border-white/10 flex items-center justify-between">
+            <div>
+              <div class="text-xs font-bold text-slate-200">或自訂通知時間</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">24 小時制</div>
+            </div>
+            <input id="ob-custom-time" type="time" value="07:30" class="bg-[#101733] border border-white/20 rounded-xl px-3 py-2 text-sm font-num font-bold text-white focus:outline-none focus:border-violet-400" />
+          </div>
+
+          <!-- 瀏覽器通知權限請求卡片 -->
+          <div class="rounded-2xl p-4 bg-gradient-to-r from-violet-950/60 to-sky-950/50 border border-violet-400/25 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="text-lg">🔔</span>
+                <div>
+                  <div class="text-xs font-bold text-white">開啟系統通知權限</div>
+                  <div id="ob-perm-status" class="text-[11px] text-slate-300">授權後可接收真實系統通知</div>
+                </div>
+              </div>
+              <button type="button" id="ob-req-perm-btn" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 active:scale-95 text-xs font-bold text-white transition shrink-0">
+                開啟權限
+              </button>
+            </div>
+            <p class="text-[11px] text-slate-400 leading-relaxed">
+              若目前在預覽視窗受限也沒關係，進首頁一樣能用內建的「鎖定畫面通知模擬」即時體驗！
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 底部操作按鈕 -->
+      <div class="flex items-center gap-2.5 pt-2">
+        <button id="ob-prev-btn" class="hidden px-5 py-3.5 rounded-2xl bg-white/10 hover:bg-white/15 active:scale-95 text-sm font-bold text-slate-200 transition">
+          上一步
+        </button>
+        <button id="ob-next-btn" class="flex-1 py-3.5 rounded-2xl bg-gradient-to-r from-violet-600 via-indigo-500 to-sky-500 hover:brightness-110 active:scale-[0.98] text-white font-bold text-sm shadow-lg shadow-violet-600/30 transition">
+          下一步
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 主應用程式外殼 (手機版型置中) ==================== -->
+  <div id="app-shell" class="relative z-10 max-w-md mx-auto min-h-screen flex flex-col bg-[#070C1E]/80 backdrop-blur-md border-x border-white/[0.06] shadow-[0_0_80px_rgba(0,0,0,0.75)]">
+
+    <!-- 頂部 Header -->
+    <header class="sticky top-0 z-30 px-5 pt-5 pb-3.5 bg-[#070C1E]/85 backdrop-blur-xl border-b border-white/10">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="inline-flex items-center justify-center w-7 h-7 rounded-xl bg-gradient-to-br from-violet-500 to-sky-400 text-white text-sm shadow-lg shadow-violet-500/30">✦</span>
+            <h1 class="text-base font-bold tracking-wide text-white">
+              星語日報 <span class="font-num text-xs font-semibold text-violet-300/90 ml-0.5">StarDaily</span>
+            </h1>
+          </div>
+          <p id="header-date" class="text-xs text-slate-400 mt-1 font-medium">12月25日 週五</p>
+        </div>
+
+        <!-- 右上角：已設定星座與通知倒數膠囊 -->
+        <button id="header-countdown-pill" class="px-3 py-1.5 rounded-2xl bg-white/[0.06] hover:bg-white/10 border border-white/10 text-right transition active:scale-95">
+          <div id="header-user-sign" class="text-[11px] font-bold text-violet-200">♈ 牡羊座</div>
+          <div id="header-countdown" class="text-[10px] font-num text-sky-300">距通知 00:00:00</div>
+        </button>
+      </div>
+    </header>
+
+    <!-- 主要內容區 -->
+    <main class="flex-1 px-4 pt-4 pb-28 overflow-y-auto">
+
+      <!-- ==================== TAB 1: 專屬今日運勢首頁 ==================== -->
+      <section id="tab-daily" class="space-y-4 animate-fade-up">
+
+        <!-- 主視覺卡片 -->
+        <div class="relative rounded-3xl p-5 glass-card shadow-2xl overflow-hidden">
+          <div class="absolute -top-14 -right-14 w-40 h-40 bg-violet-500/25 rounded-full blur-3xl pointer-events-none"></div>
+          <div class="absolute -bottom-14 -left-14 w-36 h-36 bg-sky-500/15 rounded-full blur-3xl pointer-events-none"></div>
+
+          <!-- 星座資訊與語氣標籤 -->
+          <div class="flex items-center justify-between relative z-10">
+            <div class="flex items-center gap-3">
+              <div id="daily-symbol" class="w-14 h-14 rounded-2xl bg-gradient-to-br from-violet-500/35 to-sky-500/20 border border-white/20 flex items-center justify-center text-3xl shadow-inner animate-float">
+                ♈
+              </div>
+              <div>
+                <div class="flex items-center gap-2">
+                  <h2 id="daily-name" class="text-xl font-black text-white">牡羊座</h2>
+                  <span id="daily-element" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-200 border border-rose-400/30">火象</span>
+                </div>
+                <div class="flex items-center gap-1.5 mt-1">
+                  <span id="daily-stars" class="text-amber-400 text-sm tracking-widest">★★★★☆</span>
+                  <span id="daily-tone-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-slate-200">直白微毒舌</span>
+                </div>
+              </div>
+            </div>
+            <div class="text-right">
+              <span class="text-[10px] text-slate-400 block">今日指數</span>
+              <span id="daily-overall-score" class="text-3xl font-extrabold font-num bg-gradient-to-r from-amber-200 via-violet-200 to-sky-200 bg-clip-text text-transparent">88</span>
+            </div>
+          </div>
+
+          <!-- 今日主標金句 -->
+          <div class="mt-4 pt-4 border-t border-white/10 relative z-10">
+            <p id="daily-headline" class="text-base font-bold text-white leading-snug">
+              「別再腦補小劇場了，今天直接行動比想一百種劇本都有用。」
+            </p>
+            <p id="daily-summary" class="text-xs text-slate-300 leading-relaxed mt-2">
+              載入今日星象解析中...
+            </p>
+          </div>
+        </div>
+
+        <!-- 兩個醒目互動按鈕：測試通知 & IG 限動卡 -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <button id="test-push-btn" class="py-3.5 px-3 rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:brightness-110 active:scale-[0.97] text-white font-bold text-xs shadow-lg shadow-violet-600/30 flex items-center justify-center gap-1.5 transition">
+            <span>🔔</span> 立即測試今日通知
+          </button>
+          <button id="open-story-btn" class="py-3.5 px-3 rounded-2xl bg-gradient-to-r from-fuchsia-600/90 to-sky-500/90 hover:brightness-110 active:scale-[0.97] text-white font-bold text-xs shadow-lg shadow-sky-600/25 flex items-center justify-center gap-1.5 transition">
+            <span>📸</span> 生成 IG 限動分享卡
+          </button>
+        </div>
+
+        <!-- 四項日常指標 -->
+        <div class="rounded-3xl p-5 glass-card space-y-3.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-white flex items-center gap-1.5">
+              <span class="text-sky-400">◈</span> 今日狀態雷達
+            </h3>
+            <span class="text-[10px] text-slate-400">午夜 00:00 自動刷新</span>
+          </div>
+          <div id="daily-meters" class="space-y-3.5">
+            <!-- JS 動態渲染 4 個指標 -->
+          </div>
+        </div>
+
+        <!-- 今日宜做 / 今日避雷 兩欄對照 -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="rounded-2xl p-4 bg-emerald-500/10 border border-emerald-400/25">
+            <div class="flex items-center gap-1.5 text-emerald-300 text-xs font-bold">
+              <span>✓</span> 今日宜做
+            </div>
+            <p id="daily-do" class="text-xs text-slate-200 mt-1.5 leading-relaxed">載入中...</p>
+          </div>
+          <div class="rounded-2xl p-4 bg-rose-500/10 border border-rose-400/25">
+            <div class="flex items-center gap-1.5 text-rose-300 text-xs font-bold">
+              <span>✕</span> 今日避雷
+            </div>
+            <p id="daily-dont" class="text-xs text-slate-200 mt-1.5 leading-relaxed">載入中...</p>
+          </div>
+        </div>
+
+        <!-- 今日幸運色與開運小物 -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="rounded-2xl p-4 glass-card flex items-center gap-3">
+            <span id="lucky-color-swatch" class="w-9 h-9 rounded-xl border border-white/30 shadow-inner shrink-0"></span>
+            <div class="min-w-0">
+              <span class="text-[10px] text-slate-400 block">今日幸運色</span>
+              <span id="lucky-color-name" class="text-sm font-bold text-white truncate block">霧霾藍</span>
+            </div>
+          </div>
+          <div class="rounded-2xl p-4 glass-card flex items-center gap-3">
+            <span class="w-9 h-9 rounded-xl bg-amber-400/15 border border-amber-300/30 flex items-center justify-center text-lg shrink-0">🍀</span>
+            <div class="min-w-0">
+              <span class="text-[10px] text-slate-400 block">開運小物</span>
+              <span id="lucky-item-name" class="text-sm font-bold text-sky-200 truncate block">藍牙耳機</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: 雙人今日速配 ==================== -->
+      <section id="tab-match" class="hidden space-y-4 animate-fade-up">
+        <div class="rounded-3xl p-5 glass-card space-y-4">
+          <div class="text-center">
+            <h2 class="text-lg font-black text-white">雙人今日速配</h2>
+            <p class="text-xs text-slate-400 mt-0.5">測測看今天你跟他的互動磁場有多合</p>
+          </div>
+
+          <!-- 星座選擇 -->
+          <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1 text-center">我的星座</label>
+              <select id="match-sign-1" class="w-full bg-[#0E1635] border border-white/15 rounded-2xl px-3 py-2.5 text-sm text-white font-bold focus:outline-none focus:border-violet-400">
+                <!-- JS 填充 -->
+              </select>
+            </div>
+            <div class="pt-5 text-violet-300 text-lg font-bold">✦</div>
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1 text-center">對方的星座</label>
+              <select id="match-sign-2" class="w-full bg-[#0E1635] border border-white/15 rounded-2xl px-3 py-2.5 text-sm text-white font-bold focus:outline-none focus:border-sky-400">
+                <!-- JS 填充 -->
+              </select>
+            </div>
+          </div>
+
+          <!-- 關係模式 -->
+          <div>
+            <label class="text-[11px] text-slate-400 block mb-1.5 text-center">互動關係</label>
+            <div class="grid grid-cols-3 gap-2">
+              <button data-mode="crush" class="match-mode-btn py-2.5 rounded-xl text-xs font-bold border transition bg-violet-500/25 border-violet-400 text-white">💘 曖昧心動</button>
+              <button data-mode="friend" class="match-mode-btn py-2.5 rounded-xl text-xs font-bold border transition bg-white/5 border-white/10 text-slate-300">🤝 麻吉好友</button>
+              <button data-mode="classmate" class="match-mode-btn py-2.5 rounded-xl text-xs font-bold border transition bg-white/5 border-white/10 text-slate-300">📚 同學夥伴</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 速配結果卡片 -->
+        <div class="rounded-3xl p-6 glass-card text-center space-y-4">
+          <div class="relative w-36 h-36 mx-auto flex items-center justify-center">
+            <svg class="w-full h-full -rotate-90" viewBox="0 0 120 120">
+              <circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="10" />
+              <circle id="match-gauge-arc" class="gauge-circle" cx="60" cy="60" r="52" fill="none" stroke="url(#matchGrad)" stroke-width="10" stroke-linecap="round" stroke-dasharray="326.7" stroke-dashoffset="326.7" />
+              <defs>
+                <linearGradient id="matchGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="#A855F7" />
+                  <stop offset="100%" stop-color="#38BDF8" />
+                </linearGradient>
+              </defs>
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-center">
+              <span class="text-[10px] text-slate-400">今日契合度</span>
+              <div class="flex items-baseline">
+                <span id="match-score" class="text-4xl font-extrabold font-num text-white">92</span>
+                <span class="text-sm text-violet-300 font-num ml-0.5">%</span>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <span id="match-keyword" class="inline-block px-4 py-1 rounded-full text-xs font-bold bg-gradient-to-r from-violet-500/30 to-sky-500/30 border border-violet-300/30 text-violet-100">
+              「眼神一對上就破功」
+            </span>
+          </div>
+
+          <div class="space-y-2.5 text-left">
+            <div class="bg-sky-500/10 rounded-2xl p-4 border border-sky-400/20">
+              <div class="text-xs font-bold text-sky-300 flex items-center gap-1.5">
+                <span>💬</span> 破冰聊天話題建議
+              </div>
+              <p id="match-icebreaker" class="text-xs text-slate-200 leading-relaxed mt-1.5">載入中...</p>
+            </div>
+            <div class="bg-rose-500/10 rounded-2xl p-4 border border-rose-400/20">
+              <div class="text-xs font-bold text-rose-300 flex items-center gap-1.5">
+                <span>⚡</span> 今日互動避雷提醒
+              </div>
+              <p id="match-avoid" class="text-xs text-slate-200 leading-relaxed mt-1.5">載入中...</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: 通知與個人設定頁 ==================== -->
+      <section id="tab-settings" class="hidden space-y-4 animate-fade-up">
+
+        <!-- 模擬鎖定畫面預覽卡（即時反映語氣、星座與時間） -->
+        <div class="rounded-3xl p-5 bg-gradient-to-b from-[#131C40] to-[#0A0F24] border border-white/15 shadow-2xl space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-violet-200 flex items-center gap-1.5">
+              <span>📱</span> 明天鎖定畫面通知預覽
+            </span>
+            <span id="preview-status-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">已開啟</span>
+          </div>
+
+          <!-- 擬真手機鎖定畫面時間 -->
+          <div class="text-center py-2">
+            <div id="preview-lock-date" class="text-[11px] text-slate-400">明天・早上</div>
+            <div id="preview-lock-clock" class="text-4xl font-extrabold font-num text-white tracking-tight">07:30</div>
+          </div>
+
+          <!-- 鎖定畫面通知氣泡 -->
+          <div id="preview-notif-bubble" class="rounded-2xl p-3.5 bg-white/10 backdrop-blur-xl border border-white/20 shadow-lg">
+            <div class="flex items-start gap-2.5">
+              <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-sky-400 flex items-center justify-center text-white text-sm font-bold shrink-0">✦</div>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-bold text-white">星語日報 StarDaily</span>
+                  <span id="preview-bubble-time" class="text-[10px] font-num text-slate-300">07:30</span>
+                </div>
+                <p id="preview-bubble-title" class="text-[11px] font-bold text-violet-200 mt-0.5 truncate"></p>
+                <p id="preview-bubble-body" class="text-[11px] text-slate-200 mt-0.5 leading-snug"></p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 個人化設定表單 -->
+        <div class="rounded-3xl p-5 glass-card space-y-4">
+          <h3 class="text-sm font-bold text-white">個人與通知設定</h3>
+
+          <!-- 每日通知開關 -->
+          <div class="flex items-center justify-between py-1">
+            <div>
+              <div class="text-xs font-bold text-slate-100">每日自動通知</div>
+              <div class="text-[11px] text-slate-400">依設定時間提醒查看今日運勢</div>
+            </div>
+            <button id="toggle-notif-btn" type="button" class="w-12 h-7 rounded-full bg-violet-600 p-1 transition flex items-center justify-end">
+              <span class="w-5 h-5 rounded-full bg-white shadow"></span>
+            </button>
+          </div>
+
+          <!-- 修改我的星座 -->
+          <div>
+            <label class="text-xs text-slate-400 block mb-1.5">我的星座</label>
+            <select id="setting-sign" class="w-full bg-[#0E1635] border border-white/15 rounded-2xl px-3.5 py-2.5 text-sm text-white font-bold focus:outline-none focus:border-violet-400">
+              <!-- JS 填充 -->
+            </select>
+          </div>
+
+          <!-- 修改通知語氣風格 -->
+          <div>
+            <label class="text-xs text-slate-400 block mb-1.5">推播語氣風格（切換可看上方預覽變化）</label>
+            <div class="grid grid-cols-3 gap-2" id="setting-tone-btns">
+              <button data-tone="savage" class="setting-tone-btn py-2.5 px-2 rounded-xl text-xs font-bold border transition">😈 微毒舌</button>
+              <button data-tone="warm" class="setting-tone-btn py-2.5 px-2 rounded-xl text-xs font-bold border transition">🌙 暖心派</button>
+              <button data-tone="minimal" class="setting-tone-btn py-2.5 px-2 rounded-xl text-xs font-bold border transition">⚡ 極簡派</button>
+            </div>
+          </div>
+
+          <!-- 修改每日通知時間 -->
+          <div class="flex items-center justify-between pt-1">
+            <div>
+              <div class="text-xs font-bold text-slate-100">每日通知時間</div>
+              <div class="text-[11px] text-slate-400">點右側可隨時微調</div>
+            </div>
+            <input id="setting-time" type="time" value="07:30" class="bg-[#0E1635] border border-white/15 rounded-xl px-3 py-2 text-sm font-num font-bold text-white focus:outline-none focus:border-violet-400" />
+          </div>
+
+          <!-- 請求系統通知權限 -->
+          <div class="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-xs font-bold text-slate-200">瀏覽器系統通知狀態</div>
+              <div id="setting-perm-text" class="text-[11px] text-slate-400 truncate">尚未授權</div>
+            </div>
+            <button id="setting-req-perm-btn" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 text-xs font-bold text-white transition shrink-0">
+              測試／授權
+            </button>
+          </div>
+        </div>
+
+        <!-- PWA 加到手機桌面折疊教學 -->
+        <details class="rounded-3xl glass-card group overflow-hidden">
+          <summary class="p-5 flex items-center justify-between cursor-pointer list-none select-none">
+            <div class="flex items-center gap-2.5">
+              <span class="text-lg">📲</span>
+              <div>
+                <div class="text-sm font-bold text-white">如何加到手機桌面（像真 App 一樣）</div>
+                <div class="text-[11px] text-slate-400">iPhone Safari / Android Chrome 三步驟</div>
+              </div>
+            </div>
+            <span class="text-slate-400 transition-transform group-open:rotate-180">▾</span>
+          </summary>
+          <div class="px-5 pb-5 pt-1 space-y-3 border-t border-white/10 text-xs text-slate-300 leading-relaxed">
+            <div class="rounded-2xl p-3.5 bg-white/[0.04] border border-white/10">
+              <div class="font-bold text-white mb-1">🍎 iPhone（請用 Safari 開啟）</div>
+              <ol class="list-decimal list-inside space-y-1 text-[11px] text-slate-300">
+                <li>點畫面最下方中間的「分享」按鈕（方形加向上箭頭）。</li>
+                <li>往下滑找到並點選「加入主畫面」。</li>
+                <li>點右上角「新增」，桌面上就會出現星語日報圖示囉！</li>
+              </ol>
+            </div>
+            <div class="rounded-2xl p-3.5 bg-white/[0.04] border border-white/10">
+              <div class="font-bold text-white mb-1">🤖 Android（請用 Chrome 開啟）</div>
+              <ol class="list-decimal list-inside space-y-1 text-[11px] text-slate-300">
+                <li>點瀏覽器右上角的「⋮」選單。</li>
+                <li>選擇「安裝應用程式」或「加到主畫面」。</li>
+                <li>確認後即可像一般 App 一樣全螢幕開啟。</li>
+              </ol>
+            </div>
+          </div>
+        </details>
+
+        <!-- 重設設定（重跑首次引導） -->
+        <button id="reset-onboarding-btn" class="w-full py-3.5 rounded-2xl bg-white/[0.04] hover:bg-rose-500/15 border border-white/10 hover:border-rose-400/30 text-xs font-bold text-slate-400 hover:text-rose-200 transition active:scale-[0.98]">
+          ↺ 重設設定（重新體驗首次引導）
+        </button>
+      </section>
+
+    </main>
+
+    <!-- 底部固定導覽列 -->
+    <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-30 px-4 pb-4 pt-2 bg-gradient-to-t from-[#03050C] via-[#070C1E]/95 to-transparent">
+      <div class="grid grid-cols-3 gap-1 p-1.5 rounded-2xl bg-[#0E1635]/90 backdrop-blur-xl border border-white/10 shadow-2xl">
+        <button data-tab="daily" class="nav-btn flex flex-col items-center justify-center py-2 rounded-xl text-white bg-violet-500/25 border border-violet-400/30 transition">
+          <span class="text-base leading-none">✨</span>
+          <span class="text-[11px] font-bold mt-1">今日</span>
+        </button>
+        <button data-tab="match" class="nav-btn flex flex-col items-center justify-center py-2 rounded-xl text-slate-400 hover:text-slate-200 border border-transparent transition">
+          <span class="text-base leading-none">💫</span>
+          <span class="text-[11px] font-medium mt-1">速配</span>
+        </button>
+        <button data-tab="settings" class="nav-btn flex flex-col items-center justify-center py-2 rounded-xl text-slate-400 hover:text-slate-200 border border-transparent transition">
+          <span class="text-base leading-none">🔔</span>
+          <span class="text-[11px] font-medium mt-1">通知設定</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- ==================== Modal：9:16 IG 限動分享卡 ==================== -->
+  <div id="story-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-md p-4">
+    <div class="w-full max-w-sm space-y-3 animate-fade-up">
+      <div class="flex items-center justify-between px-1">
+        <span class="text-sm font-bold text-white">📸 今日 IG 限動分享卡（9:16）</span>
+        <button id="close-story-btn" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-200">✕</button>
+      </div>
+
+      <!-- Canvas 即時預覽容器 -->
+      <div class="rounded-3xl overflow-hidden border border-white/20 shadow-2xl bg-[#070B19] flex justify-center">
+        <canvas id="story-canvas" width="1080" height="1920" class="w-full max-h-[62vh] object-contain"></canvas>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5">
+        <button id="copy-story-btn" class="py-3 rounded-2xl bg-white/10 hover:bg-white/15 active:scale-95 text-white text-xs font-bold border border-white/15 transition">
+          📋 複製今日文案
+        </button>
+        <button id="download-story-btn" class="py-3 rounded-2xl bg-gradient-to-r from-violet-600 to-sky-500 hover:brightness-110 active:scale-95 text-white text-xs font-bold shadow-lg transition">
+          ⬇️ 下載 PNG 圖卡
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 靜態資料庫：12 星座、三種語氣風格、台灣口語運勢庫與雙人速配庫
+    // =========================================================================
+    const ZODIAC_SIGNS = [
+      { id: 'aries', name: '牡羊座', symbol: '♈', range: '03/21-04/19', element: '火象', badge: 'bg-rose-500/20 text-rose-200 border-rose-400/30' },
+      { id: 'taurus', name: '金牛座', symbol: '♉', range: '04/20-05/20', element: '土象', badge: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/30' },
+      { id: 'gemini', name: '雙子座', symbol: '♊', range: '05/21-06/21', element: '風象', badge: 'bg-sky-500/20 text-sky-200 border-sky-400/30' },
+      { id: 'cancer', name: '巨蟹座', symbol: '♋', range: '06/22-07/22', element: '水象', badge: 'bg-indigo-500/20 text-indigo-200 border-indigo-400/30' },
+      { id: 'leo', name: '獅子座', symbol: '♌', range: '07/23-08/22', element: '火象', badge: 'bg-rose-500/20 text-rose-200 border-rose-400/30' },
+      { id: 'virgo', name: '處女座', symbol: '♍', range: '08/23-09/22', element: '土象', badge: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/30' },
+      { id: 'libra', name: '天秤座', symbol: '♎', range: '09/23-10/23', element: '風象', badge: 'bg-sky-500/20 text-sky-200 border-sky-400/30' },
+      { id: 'scorpio', name: '天蠍座', symbol: '♏', range: '10/24-11/22', element: '水象', badge: 'bg-indigo-500/20 text-indigo-200 border-indigo-400/30' },
+      { id: 'sagittarius', name: '射手座', symbol: '♐', range: '11/23-12/21', element: '火象', badge: 'bg-rose-500/20 text-rose-200 border-rose-400/30' },
+      { id: 'capricorn', name: '摩羯座', symbol: '♑', range: '12/22-01/19', element: '土象', badge: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/30' },
+      { id: 'aquarius', name: '水瓶座', symbol: '♒', range: '01/20-02/18', element: '風象', badge: 'bg-sky-500/20 text-sky-200 border-sky-400/30' },
+      { id: 'pisces', name: '雙魚座', symbol: '♓', range: '02/19-03/20', element: '水象', badge: 'bg-indigo-500/20 text-indigo-200 border-indigo-400/30' },
+    ];
+
+    const TONE_OPTIONS = [
+      {
+        id: 'savage',
+        name: '直白微毒舌',
+        short: '微毒舌',
+        icon: '😈',
+        desc: '像懂你的損友，一針見血叫你別再內耗',
+        sample: '「別再腦補小劇場了，今天直接開口比想一百種劇本都有用。」'
+      },
+      {
+        id: 'warm',
+        name: '溫暖療癒',
+        short: '暖心派',
+        icon: '🌙',
+        desc: '每天給你底氣，溫柔接住你的小緊張',
+        sample: '「你現在的節奏其實很穩，今天對自己溫柔一點，好運會慢慢靠過來。」'
+      },
+      {
+        id: 'minimal',
+        name: '極簡重點',
+        short: '極簡派',
+        icon: '⚡',
+        desc: '十秒看完開局關鍵，俐落不廢話',
+        sample: '「今日關鍵：行動勝過觀望。社交運在線，適合主動丟球。」'
+      }
+    ];
+
+    // 三種語氣各自的台灣口語文案庫
+    const TONE_CONTENT = {
+      savage: {
+        headlines: [
+          '「別再腦補小劇場了，今天直接行動比想一百種劇本都有用。」',
+          '「你今天狀態明明很頂，拜託別再自己嚇自己了。」',
+          '「滑手機滑不出好運，今天主動出擊才會有故事。」',
+          '「別人根本沒在看你出糗，別把小事放大成災難片。」',
+          '「今天直覺超準，心裡第一個念頭對了就衝，猶豫就會敗北。」',
+          '「少一點『萬一他不喜歡我』，多一點『老子今天氣場全開』。」',
+          '「別再當已讀不回觀察家了，專心把自己的事做好更迷人。」',
+          '「今天適合當個狠人，把拖很久的那件小事一口氣清掉。」'
+        ],
+        summaries: [
+          '今天星象直接幫你開綠燈，唯一會扯你後腿的只有你自己的過度腦補。遇到想聊的人或想做的事，先跨出一步再說，結果會比你以為的順超多。',
+          '你平常想太多容易錯過黃金時機，但今天氣場很穩，講話自然一點就超加分。記得背挺直、眼神別飄，光靠狀態就能贏過一半人。',
+          '今天腦袋轉得特別快，很適合處理卡關的課業或工作。感情與人際上別硬裝高冷，偶爾回個好笑的梗圖或輕鬆搭句話，效果出乎意料。',
+          '星象提醒你：別再拿別人的高光時刻來打擊自己了！今天專注在自己的節奏上，傍晚過後會有讓你嘴角上揚的小確幸。'
+        ],
+        dos: [
+          '主動傳個好笑的梗圖或限動回覆給想聊的人',
+          '走路抬頭挺胸，把原本的氣場直接拉滿',
+          '把拖了三天的待辦清單直接解決一項',
+          '買杯平常愛喝的飲料犒賞努力的自己',
+          '遇到對視先微笑兩秒，別心虛秒移開'
+        ],
+        donts: [
+          '半夜滑手機越滑越焦慮、狂腦補負面劇情',
+          '還沒開口就先幫自己寫好「肯定會失敗」的劇本',
+          '因為害羞就擺臭臉，害別人以為你心情不好',
+          '衝動網購根本不會穿第二次的東西',
+          '把別人的無心之話重複播放解讀一整天'
+        ]
+      },
+      warm: {
+        headlines: [
+          '「你其實比想像中更有魅力，今天只要自然做自己就夠亮眼。」',
+          '「慢慢來沒關係，今天的小小勇敢會為你帶來很棒的回應。」',
+          '「今天的風很溫柔，適合把心裡的小緊張放下，好好享受當下。」',
+          '「你默默累積的細心與努力，今天悄悄被身邊的人看見了。」',
+          '「給自己多一點掌聲吧，你現在走的每一步都很算數。」',
+          '「今天特別容易遇見頻率相近的人，保持微笑會招來好緣分。」',
+          '「不需要做到一百分才值得被喜歡，今天的你已經很棒了。」',
+          '「把重心放回讓自己開心的小事上，好運會自然向你靠近。」'
+        ],
+        summaries: [
+          '今天的星象像一杯剛好的熱拿鐵，溫潤又讓人安心。人際相處上不用刻意找話題，真誠傾聽或輕輕一句問候，就能讓對方覺得跟你相處超舒服。',
+          '你的細膩今天會變成超強的加分項。如果心裡有在意的人或想試試看的新計畫，趁今天心態平穩的時候輕輕跨出一小步，會有意想不到的溫暖回饋。',
+          '今天非常適合幫自己充電。把該忙的事穩穩做完後，聽一首喜歡的歌、散個步，你會發現原本煩惱的事其實沒那麼沉重。',
+          '星象在背後輕輕推你一把！今天你散發出來的氣質特別乾淨討喜，不用刻意討好誰，順著自己的步調走就是最迷人的狀態。'
+        ],
+        dos: [
+          '對鏡子練習一個輕鬆的微笑再出門',
+          '跟好久沒聊的老朋友傳句暖心問候',
+          '聽一首讓你心情變好的歌單放鬆一下',
+          '稱讚身邊朋友一個今天看起來很棒的小細節',
+          '早點洗澡休息，給自己一段不被打擾的獨處時間'
+        ],
+        donts: [
+          '對自己太嚴格，一點小失誤就自責很久',
+          '為了迎合別人而勉強自己做不想做的事',
+          '忘記喝水或忙到忘記好好吃一頓飯',
+          '拿自己的短處去跟別人的長處硬比',
+          '把煩惱全都悶在心裡不說出口'
+        ]
+      },
+      minimal: {
+        headlines: [
+          '「今日關鍵：行動勝過觀望。社交運在線，適合主動丟球。」',
+          '「狀態評級：穩健偏高。專注核心目標，減少無效分心。」',
+          '「今日亮點：人際破冰成功率高，簡短自然互動最有效。」',
+          '「節奏建議：上午衝進度、傍晚留白充電，效率最大化。」',
+          '「今日提示：直覺準確度高，別在細節上過度消耗。」',
+          '「氣場指標：清爽俐落最加分，避免臨時改變原定計畫。」',
+          '「社交訊號：主動微笑與眼神接觸，今天回饋率極高。」',
+          '「能量分配：先處理最難的一件事，其餘順水推舟。」'
+        ],
+        summaries: [
+          '整體能量平穩向上。學業與工作建議抓大放小；人際互動維持簡潔輕鬆的節奏，避免長篇大論，反而更容易留下好印象。',
+          '今日行動力與專注度同步在線，適合推進卡關已久的待辦事項。社交場合保持自然儀態即可，無須刻意表現。',
+          '星象有利於溝通與短暫交流。若想聯絡某人或開啟新話題，今天是低風險、高回饋的理想窗口。',
+          '情緒穩定度佳，適合獨立思考與規劃接下來一週的目標。晚間建議減少螢幕時間，確保明天狀態滿格。'
+        ],
+        dos: [
+          '列出今日最重要的 1 件必完成事項並優先處理',
+          '用一句簡短自然的問候開啟想聊的對話',
+          '整理書桌或桌面 5 分鐘提升專注力',
+          '保持充足飲水與規律作息',
+          '出門前確認儀容清爽整齊'
+        ],
+        donts: [
+          '同時開啟過多分頁導致注意力分散',
+          '在未確認事實前過度揣測他人想法',
+          '熬夜滑短影音消耗明天能量',
+          '臨時更動已經排好的重要行程',
+          '為了小事陷入無意義的爭辯'
+        ]
+      }
+    };
+
+    const LUCKY_COLORS = [
+      { name: '霧霾藍', hex: '#60A5FA' },
+      { name: '極光紫', hex: '#A78BFA' },
+      { name: '燕麥奶', hex: '#E7E5E4' },
+      { name: '鼠尾草綠', hex: '#6EE7B7' },
+      { name: '暖琥珀', hex: '#FBBF24' },
+      { name: '櫻花粉', hex: '#F472B6' },
+      { name: '深海靛', hex: '#6366F1' },
+      { name: '炭岩灰', hex: '#94A3B8' }
+    ];
+
+    const LUCKY_ITEMS = [
+      '藍牙耳機', '冰美式／熱拿鐵', '銀色飾品', '帆布袋', '護唇膏',
+      '清爽木質調香水', '白色球鞋', '薄荷涼糖', '好寫的原子筆', '質感手機殼'
+    ];
+
+    const MATCH_DB = {
+      crush: {
+        keywords: ['眼神一對上就破功', '曖昧微甜氣泡感', '悄悄升溫進行式', '反差萌致命吸引力', '默契正在偷偷連線'],
+        icebreakers: [
+          '別問「在幹嘛」，改分享一首你今天聽到超讚的歌，或拍一個路上有點好笑的小畫面丟過去，自然又沒壓力。',
+          '可以從對方的限動切入，回一句簡短有梗的評論，再順手拋一個好回答的小問題，對方回訊息機率超高。',
+          '今天很適合聊「最近想看的電影」或「附近哪家飲料好喝」，這種生活感話題最容易順勢鋪出下次見面的理由。'
+        ],
+        avoids: [
+          '千萬別因為對方晚回十分鐘就開始腦補冷場，保持自己輕鬆的節奏反而更有吸引力。',
+          '遇到擦身而過時別緊張到裝沒看見，輕輕點個頭或笑一下就已經贏一半了。',
+          '避免一次連發五六條長訊息，留一點呼吸空間讓對方也有機會主動接球。'
+        ]
+      },
+      friend: {
+        keywords: ['笑點完全同步', '幹話停不下來', '互相充電神隊友', '一起耍廢也超爽', '默契滿分拍檔'],
+        icebreakers: [
+          '直接約去買杯飲料或吃宵夜，聊聊最近學校或生活裡發生的荒謬小事，保證笑到停不下來。',
+          '丟一個最近超紅的迷因或短片給他，順便問問他最近在忙什麼，馬上就能聊開。',
+          '今天很適合跟對方聊聊你最近的新點子或小煩惱，他會給你超接地氣的建議。'
+        ],
+        avoids: [
+          '開玩笑記得拿捏一下分寸，別不小心踩到對方最近剛好有點在意的小地雷。',
+          '約好時間就盡量別遲到太久，準時赴約會讓今天的相處更順心。',
+          '別邊聊天邊一直低頭滑手機，專心瞎聊的快樂度高很多。'
+        ]
+      },
+      classmate: {
+        keywords: ['效率開掛組合', '互補型黃金拍檔', '一起念書超有感', '靈感碰撞火花強', '穩紮穩打神配合'],
+        icebreakers: [
+          '可以順口請教對方一題最近卡住的題目或筆記重點，再分享你整理的小技巧，互動自然又加分。',
+          '聊聊這次段考或報告的進度，順便約個圖書館或咖啡廳一起專心衝刺兩小時。',
+          '從共同的老師、課程趣事或社團活動切入，最容易快速拉近距離。'
+        ],
+        avoids: [
+          '討論正事時別太急著否定對方的想法，先聽完再補充會讓合作氣氛超好。',
+          '避免一直抱怨功課太多或考試太難，偶爾帶點正向幽默會更討喜。',
+          '分工要講清楚，才不會兩個人互相等待拖到最後一刻。'
+        ]
+      }
+    };
+
+    // =========================================================================
+    // 2. 工具函式：日期處理 & 確定性亂數種子 (Deterministic PRNG)
+    // =========================================================================
+    function getDateInfo(offsetDays = 0) {
+      const d = new Date();
+      d.setDate(d.getDate() + offsetDays);
+      const y = d.getFullYear();
+      const m = d.getMonth() + 1;
+      const day = d.getDate();
+      const mm = String(m).padStart(2, '0');
+      const dd = String(day).padStart(2, '0');
+      const weekdays = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+      return {
+        seedDate: `${y}-${mm}-${dd}`,
+        displayDate: `${m}月${day}日 ${weekdays[d.getDay()]}`,
+        shortDate: `${y}.${mm}.${dd}`,
+        weekday: weekdays[d.getDay()]
+      };
+    }
+
+    function hashString(str) {
+      let h = 2166136261 >>> 0;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    }
+
+    function createSeededRandom(seedStr) {
+      let a = hashString(seedStr);
+      return function() {
+        let t = a += 0x6D2B79F5;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    // 產出指定日期 + 星座 + 語氣的確定性運勢
+    function getFortune(signId, toneId, seedDate) {
+      const rand = createSeededRandom(`${seedDate}|${signId}|${toneId}|stardaily-v2`);
+      const pick = (arr) => arr[Math.floor(rand() * arr.length)];
+      const range = (min, max) => Math.floor(rand() * (max - min + 1)) + min;
+
+      const energy = range(64, 98);
+      const social = range(66, 99);
+      const focus = range(58, 96);
+      const mood = range(62, 97);
+      const overall = Math.round((energy + social + focus + mood) / 4);
+      const starNum = overall >= 90 ? 5 : overall >= 80 ? 4 : overall >= 70 ? 4 : 3;
+
+      const pool = TONE_CONTENT[toneId] || TONE_CONTENT.savage;
+      return {
+        overall,
+        starNum,
+        stars: '★'.repeat(starNum) + '☆'.repeat(5 - starNum),
+        headline: pick(pool.headlines),
+        summary: pick(pool.summaries),
+        doText: pick(pool.dos),
+        dontText: pick(pool.donts),
+        luckyColor: pick(LUCKY_COLORS),
+        luckyItem: pick(LUCKY_ITEMS),
+        social,
+        meters: [
+          { label: '⚡ 整體能量', value: energy, grad: 'from-amber-400 to-orange-400' },
+          { label: '💬 主動搭話／社交成功率', value: social, grad: 'from-violet-500 to-fuchsia-400' },
+          { label: '🧠 專注度／腦袋清醒度', value: focus, grad: 'from-sky-400 to-cyan-300' },
+          { label: '🌊 情緒穩定度', value: mood, grad: 'from-emerald-400 to-teal-300' }
+        ]
+      };
+    }
+
+    // 產出雙人今日速配
+    function getPairMatch(sign1, sign2, mode, seedDate) {
+      const pairKey = [sign1, sign2].sort().join('-');
+      const rand = createSeededRandom(`${seedDate}|${pairKey}|${mode}|match-v2`);
+      const pick = (arr) => arr[Math.floor(rand() * arr.length)];
+      const score = Math.floor(rand() * 34) + 65; // 65% ~ 98%
+      const pool = MATCH_DB[mode] || MATCH_DB.crush;
+      return {
+        score,
+        keyword: pick(pool.keywords),
+        icebreaker: pick(pool.icebreakers),
+        avoid: pick(pool.avoids)
+      };
+    }
+
+    // =========================================================================
+    // 3. 狀態管理 (localStorage)
+    // =========================================================================
+    const STORAGE_KEY = 'stardaily_user_config_v2';
+    const DEFAULT_CONFIG = {
+      onboarded: false,
+      signId: 'aries',
+      toneId: 'savage',
+      notifyTime: '07:30',
+      notifyEnabled: true
+    };
+
+    let config = loadConfig();
+    let currentTab = 'daily';
+    let currentMatchMode = 'crush';
+    let obStep = 1;
+    let tempOb = { ...config };
+
+    function loadConfig() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return { ...DEFAULT_CONFIG };
+        return { ...DEFAULT_CONFIG, ...JSON.parse(raw) };
+      } catch (e) {
+        return { ...DEFAULT_CONFIG };
+      }
+    }
+
+    function saveConfig() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+      } catch (e) {
+        // 忽略無痕模式儲存限制
+      }
+    }
+
+    // Toast 提示
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0', 'translate-y-2');
+      el.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.remove('opacity-100', 'translate-y-0');
+        el.classList.add('opacity-0', 'translate-y-2');
+      }, 2500);
+    }
+
+    // =========================================================================
+    // 4. 首次引導流程 (Onboarding)
+    // =========================================================================
+    function openOnboarding() {
+      obStep = 1;
+      tempOb = { ...config };
+      document.getElementById('onboarding-overlay').classList.remove('hidden');
+      renderObZodiacGrid();
+      renderObToneList();
+      syncObTimeUI(tempOb.notifyTime);
+      updatePermissionUI();
+      updateObStepView();
+    }
+
+    function renderObZodiacGrid() {
+      const grid = document.getElementById('ob-zodiac-grid');
+      grid.innerHTML = ZODIAC_SIGNS.map(s => {
+        const active = s.id === tempOb.signId;
+        return `
+          <button type="button" data-sign="${s.id}" class="ob-sign-card p-3 rounded-2xl border text-center transition active:scale-95 ${
+            active
+              ? 'bg-gradient-to-b from-violet-500/35 to-sky-500/20 border-violet-300 text-white shadow-lg shadow-violet-500/25'
+              : 'bg-white/[0.04] border-white/10 text-slate-300 hover:bg-white/10'
+          }">
+            <div class="text-2xl leading-none">${s.symbol}</div>
+            <div class="text-xs font-bold mt-1.5">${s.name}</div>
+            <div class="text-[10px] font-num text-slate-400 mt-0.5">${s.range}</div>
+          </button>
+        `;
+      }).join('');
+
+      grid.querySelectorAll('.ob-sign-card').forEach(btn => {
+        btn.addEventListener('click', () => {
+          tempOb.signId = btn.dataset.sign;
+          renderObZodiacGrid();
+        });
+      });
+    }
+
+    function renderObToneList() {
+      const list = document.getElementById('ob-tone-list');
+      list.innerHTML = TONE_OPTIONS.map(t => {
+        const active = t.id === tempOb.toneId;
+        return `
+          <button type="button" data-tone="${t.id}" class="ob-tone-card w-full p-4 rounded-2xl border text-left transition active:scale-[0.98] ${
+            active
+              ? 'bg-gradient-to-r from-violet-500/30 to-sky-500/20 border-violet-300 shadow-lg shadow-violet-500/20'
+              : 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08]'
+          }">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="text-lg">${t.icon}</span>
+                <span class="text-sm font-bold text-white">${t.name}</span>
+              </div>
+              <span class="w-4 h-4 rounded-full border-2 flex items-center justify-center ${active ? 'border-violet-300 bg-violet-400' : 'border-slate-500'}"></span>
+            </div>
+            <p class="text-xs text-slate-300 mt-1">${t.desc}</p>
+            <p class="text-[11px] text-violet-200/90 mt-2 bg-black/25 rounded-xl px-3 py-2 border border-white/5">${t.sample}</p>
+          </button>
+        `;
+      }).join('');
+
+      list.querySelectorAll('.ob-tone-card').forEach(btn => {
+        btn.addEventListener('click', () => {
+          tempOb.toneId = btn.dataset.tone;
+          renderObToneList();
+        });
+      });
+    }
+
+    function syncObTimeUI(timeVal) {
+      tempOb.notifyTime = timeVal;
+      document.getElementById('ob-custom-time').value = timeVal;
+      document.querySelectorAll('.ob-time-btn').forEach(btn => {
+        const active = btn.dataset.time === timeVal;
+        btn.className = `ob-time-btn p-3.5 rounded-2xl border text-left transition active:scale-95 ${
+          active ? 'bg-violet-500/25 border-violet-400 shadow-lg shadow-violet-500/20' : 'bg-white/5 border-white/10 hover:bg-white/10'
+        }`;
+      });
+    }
+
+    function updateObStepView() {
+      document.getElementById('ob-step-label').textContent = `STEP ${obStep} / 3`;
+      document.getElementById('ob-progress-bar').style.width = `${(obStep / 3) * 100}%`;
+
+      [1, 2, 3].forEach(n => {
+        const el = document.getElementById(`ob-step-${n}`);
+        el.classList.toggle('hidden', n !== obStep);
+      });
+
+      const prevBtn = document.getElementById('ob-prev-btn');
+      const nextBtn = document.getElementById('ob-next-btn');
+      prevBtn.classList.toggle('hidden', obStep === 1);
+      nextBtn.textContent = obStep === 3 ? '✦ 完成設定，看我的今日運勢' : '下一步';
+    }
+
+    // =========================================================================
+    // 5. 瀏覽器 Notification API 權限與擬真鎖定畫面推播
+    // =========================================================================
+    function getNotifPermissionState() {
+      if (typeof Notification === 'undefined') return 'unsupported';
+      return Notification.permission; // 'default' | 'granted' | 'denied'
+    }
+
+    function updatePermissionUI() {
+      const state = getNotifPermissionState();
+      const map = {
+        granted: '✅ 已授權系統通知',
+        denied: '⚠️ 已封鎖（可用內建鎖定畫面模擬）',
+        default: '尚未授權（點右側開啟）',
+        unsupported: '預覽環境受限（已啟用內建鎖定畫面模擬）'
+      };
+      const obStatus = document.getElementById('ob-perm-status');
+      const setStatus = document.getElementById('setting-perm-text');
+      if (obStatus) obStatus.textContent = map[state];
+      if (setStatus) setStatus.textContent = map[state];
+    }
+
+    async function requestBrowserNotification() {
+      if (typeof Notification === 'undefined') {
+        showToast('目前預覽環境不支援系統推播，已改用內建模擬通知 ✨');
+        updatePermissionUI();
+        return false;
+      }
+      try {
+        const res = await Notification.requestPermission();
+        updatePermissionUI();
+        if (res === 'granted') {
+          showToast('系統通知權限已開啟！🔔');
+          return true;
+        } else {
+          showToast('未開啟系統通知，仍可使用內建鎖定畫面模擬');
+          return false;
+        }
+      } catch (e) {
+        showToast('預覽環境受限，已改用內建鎖定畫面模擬通知');
+        updatePermissionUI();
+        return false;
+      }
+    }
+
+    let bannerTimer = null;
+    function triggerDailyNotificationPreview() {
+      const today = getDateInfo(0);
+      const sign = ZODIAC_SIGNS.find(s => s.id === config.signId);
+      const fortune = getFortune(config.signId, config.toneId, today.seedDate);
+
+      const title = `${sign.symbol} ${sign.name}今日運勢 ${fortune.stars}｜搭話成功率 ${fortune.social}%`;
+      const cleanHeadline = fortune.headline.replace(/[「」]/g, '');
+
+      // 1. 顯示擬真 iPhone 鎖定畫面橫幅
+      document.getElementById('banner-time').textContent = `現在・${config.notifyTime}`;
+      document.getElementById('banner-title').textContent = title;
+      document.getElementById('banner-body').textContent = cleanHeadline;
+
+      const banner = document.getElementById('push-banner');
+      banner.classList.remove('banner-hidden');
+      banner.classList.add('banner-visible');
+
+      clearTimeout(bannerTimer);
+      bannerTimer = setTimeout(() => {
+        banner.classList.remove('banner-visible');
+        banner.classList.add('banner-hidden');
+      }, 5200);
+
+      // 2. 若已授權系統 Notification API，同時送出真實通知
+      if (getNotifPermissionState() === 'granted') {
+        try {
+          new Notification(`星語日報｜${title}`, {
+            body: cleanHeadline,
+            silent: false
+          });
+        } catch (e) {
+          // 忽略部分環境建構子限制
+        }
+      }
+    }
+
+    // =========================================================================
+    // 6. 渲染主畫面（今日運勢、倒數計時、雙人速配、設定頁預覽）
+    // =========================================================================
+    function renderDailyHome() {
+      const today = getDateInfo(0);
+      const sign = ZODIAC_SIGNS.find(s => s.id === config.signId);
+      const tone = TONE_OPTIONS.find(t => t.id === config.toneId);
+      const fortune = getFortune(config.signId, config.toneId, today.seedDate);
+
+      document.getElementById('header-date').textContent = today.displayDate;
+      document.getElementById('header-user-sign').textContent = `${sign.symbol} ${sign.name}`;
+
+      document.getElementById('daily-symbol').textContent = sign.symbol;
+      document.getElementById('daily-name').textContent = sign.name;
+      const elBadge = document.getElementById('daily-element');
+      elBadge.textContent = sign.element;
+      elBadge.className = `px-2 py-0.5 rounded-full text-[10px] font-bold border ${sign.badge}`;
+
+      document.getElementById('daily-stars').textContent = fortune.stars;
+      document.getElementById('daily-tone-badge').textContent = `${tone.icon} ${tone.name}`;
+      document.getElementById('daily-overall-score').textContent = fortune.overall;
+      document.getElementById('daily-headline').textContent = fortune.headline;
+      document.getElementById('daily-summary').textContent = fortune.summary;
+
+      // 四大指標
+      const metersEl = document.getElementById('daily-meters');
+      metersEl.innerHTML = fortune.meters.map(m => `
+        <div>
+          <div class="flex justify-between text-xs mb-1.5">
+            <span class="text-slate-200 font-medium">${m.label}</span>
+            <span class="font-num font-bold text-white">${m.value}%</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+            <div class="meter-fill h-full rounded-full bg-gradient-to-r ${m.grad}" style="width: 0%" data-target="${m.value}%"></div>
+          </div>
+        </div>
+      `).join('');
+
+      requestAnimationFrame(() => {
+        metersEl.querySelectorAll('.meter-fill').forEach(bar => {
+          bar.style.width = bar.dataset.target;
+        });
+      });
+
+      document.getElementById('daily-do').textContent = fortune.doText;
+      document.getElementById('daily-dont').textContent = fortune.dontText;
+      document.getElementById('lucky-color-swatch').style.backgroundColor = fortune.luckyColor.hex;
+      document.getElementById('lucky-color-name').textContent = fortune.luckyColor.name;
+      document.getElementById('lucky-item-name').textContent = fortune.luckyItem;
+    }
+
+    // 計算距離下一次通知的倒數計時
+    function updateCountdown() {
+      const el = document.getElementById('header-countdown');
+      if (!config.notifyEnabled) {
+        el.textContent = '每日通知已暫停';
+        return;
+      }
+      const now = new Date();
+      const [hh, mm] = (config.notifyTime || '07:30').split(':').map(Number);
+      const target = new Date();
+      target.setHours(hh, mm, 0, 0);
+      if (target <= now) {
+        target.setDate(target.getDate() + 1);
+      }
+      const diffSec = Math.max(0, Math.floor((target - now) / 1000));
+      const h = String(Math.floor(diffSec / 3600)).padStart(2, '0');
+      const m = String(Math.floor((diffSec % 3600) / 60)).padStart(2, '0');
+      const s = String(diffSec % 60).padStart(2, '0');
+      el.textContent = `距通知 ${h}:${m}:${s}`;
+    }
+
+    function populateSignSelects() {
+      const html = ZODIAC_SIGNS.map(s => `<option value="${s.id}">${s.symbol} ${s.name}</option>`).join('');
+      const m1 = document.getElementById('match-sign-1');
+      const m2 = document.getElementById('match-sign-2');
+      const setSign = document.getElementById('setting-sign');
+
+      m1.innerHTML = html;
+      m2.innerHTML = html;
+      setSign.innerHTML = html;
+
+      m1.value = config.signId;
+      m2.value = config.signId === 'libra' ? 'leo' : 'libra';
+      setSign.value = config.signId;
+    }
+
+    function renderPairMatch() {
+      const today = getDateInfo(0);
+      const s1 = document.getElementById('match-sign-1').value;
+      const s2 = document.getElementById('match-sign-2').value;
+      const res = getPairMatch(s1, s2, currentMatchMode, today.seedDate);
+
+      document.getElementById('match-score').textContent = res.score;
+      document.getElementById('match-keyword').textContent = `「${res.keyword}」`;
+      document.getElementById('match-icebreaker').textContent = res.icebreaker;
+      document.getElementById('match-avoid').textContent = res.avoid;
+
+      const circumference = 326.7;
+      const arc = document.getElementById('match-gauge-arc');
+      arc.style.strokeDashoffset = circumference;
+      requestAnimationFrame(() => {
+        arc.style.strokeDashoffset = circumference - (res.score / 100) * circumference;
+      });
+    }
+
+    function renderSettingsView() {
+      const tomorrow = getDateInfo(1);
+      const sign = ZODIAC_SIGNS.find(s => s.id === config.signId);
+      const tomorrowFortune = getFortune(config.signId, config.toneId, tomorrow.seedDate);
+
+      document.getElementById('setting-sign').value = config.signId;
+      document.getElementById('setting-time').value = config.notifyTime;
+
+      // 開關樣式
+      const toggleBtn = document.getElementById('toggle-notif-btn');
+      const badge = document.getElementById('preview-status-badge');
+      const bubble = document.getElementById('preview-notif-bubble');
+      if (config.notifyEnabled) {
+        toggleBtn.className = 'w-12 h-7 rounded-full bg-violet-600 p-1 transition flex items-center justify-end';
+        badge.textContent = '已開啟';
+        badge.className = 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30';
+        bubble.classList.remove('opacity-40');
+      } else {
+        toggleBtn.className = 'w-12 h-7 rounded-full bg-slate-700 p-1 transition flex items-center justify-start';
+        badge.textContent = '已關閉';
+        badge.className = 'text-[10px] px-2 py-0.5 rounded-full bg-slate-700 text-slate-300 border border-white/10';
+        bubble.classList.add('opacity-40');
+      }
+
+      // 語氣按鈕狀態
+      document.querySelectorAll('.setting-tone-btn').forEach(btn => {
+        const active = btn.dataset.tone === config.toneId;
+        btn.className = `setting-tone-btn py-2.5 px-2 rounded-xl text-xs font-bold border transition ${
+          active ? 'bg-violet-500/30 border-violet-400 text-white' : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+        }`;
+      });
+
+      // 明天鎖定畫面預覽卡
+      document.getElementById('preview-lock-date').textContent = `明天 ${tomorrow.displayDate}`;
+      document.getElementById('preview-lock-clock').textContent = config.notifyTime;
+      document.getElementById('preview-bubble-time').textContent = config.notifyTime;
+      document.getElementById('preview-bubble-title').textContent = `${sign.symbol} ${sign.name}明日運勢 ${tomorrowFortune.stars}｜搭話成功率 ${tomorrowFortune.social}%`;
+      document.getElementById('preview-bubble-body').textContent = tomorrowFortune.headline.replace(/[「」]/g, '');
+
+      updatePermissionUI();
+    }
+
+    // =========================================================================
+    // 7. 9:16 IG 限動分享卡 Canvas 繪製與下載
+    // =========================================================================
+    function drawStoryCanvas() {
+      const today = getDateInfo(0);
+      const sign = ZODIAC_SIGNS.find(s => s.id === config.signId);
+      const tone = TONE_OPTIONS.find(t => t.id === config.toneId);
+      const fortune = getFortune(config.signId, config.toneId, today.seedDate);
+
+      const canvas = document.getElementById('story-canvas');
+      const ctx = canvas.getContext('2d');
+      const W = 1080, H = 1920;
+
+      // 背景漸層
+      const bg = ctx.createLinearGradient(0, 0, W, H);
+      bg.addColorStop(0, '#070C24');
+      bg.addColorStop(0.5, '#1A1342');
+      bg.addColorStop(1, '#050814');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      // 星雲光暈
+      const glow1 = ctx.createRadialGradient(220, 380, 40, 220, 380, 420);
+      glow1.addColorStop(0, 'rgba(139, 92, 246, 0.35)');
+      glow1.addColorStop(1, 'rgba(139, 92, 246, 0)');
+      ctx.fillStyle = glow1;
+      ctx.fillRect(0, 0, W, H);
+
+      const glow2 = ctx.createRadialGradient(860, 1480, 40, 860, 1480, 460);
+      glow2.addColorStop(0, 'rgba(56, 189, 248, 0.28)');
+      glow2.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = glow2;
+      ctx.fillRect(0, 0, W, H);
+
+      // 星空點點
+      const rand = createSeededRandom(today.seedDate + sign.id + 'canvas');
+      for (let i = 0; i < 110; i++) {
+        ctx.fillStyle = `rgba(255,255,255,${rand() * 0.65 + 0.1})`;
+        ctx.beginPath();
+        ctx.arc(rand() * W, rand() * H, rand() * 3 + 1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 頂部品牌與日期
+      ctx.fillStyle = '#DDD6FE';
+      ctx.font = 'bold 42px "Noto Sans TC", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('✦ 星語日報 StarDaily', 88, 150);
+
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '600 38px "Outfit", sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(today.shortDate, W - 88, 150);
+
+      // 星座符號與名稱
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '190px sans-serif';
+      ctx.fillText(sign.symbol, W / 2, 470);
+
+      ctx.font = '900 96px "Noto Sans TC", sans-serif';
+      ctx.fillText(sign.name, W / 2, 600);
+
+      ctx.fillStyle = '#FCD34D';
+      ctx.font = 'bold 54px sans-serif';
+      ctx.fillText(fortune.stars, W / 2, 690);
+
+      ctx.fillStyle = '#C4B5FD';
+      ctx.font = '600 36px "Noto Sans TC", sans-serif';
+      ctx.fillText(`${tone.icon} ${tone.name}模式  ｜  今日指數 ${fortune.overall}`, W / 2, 765);
+
+      // 金句玻璃卡片
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(88, 860, W - 176, 360, 48);
+      ctx.fill();
+      ctx.stroke();
+
+      // 自動換行繪製金句
+      ctx.fillStyle = '#F8FAFC';
+      ctx.font = 'bold 52px "Noto Sans TC", sans-serif';
+      const chars = fortune.headline.split('');
+      let line = '';
+      let y = 990;
+      for (let i = 0; i < chars.length; i++) {
+        const testLine = line + chars[i];
+        if (ctx.measureText(testLine).width > W - 270 && i > 0) {
+          ctx.fillText(line, W / 2, y);
+          line = chars[i];
+          y += 80;
+        } else {
+          line = testLine;
+        }
+      }
+      ctx.fillText(line, W / 2, y);
+
+      // 搭話成功率 & 幸運色區塊
+      ctx.fillStyle = 'rgba(14, 22, 53, 0.75)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.beginPath();
+      ctx.roundRect(88, 1290, W - 176, 260, 40);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#38BDF8';
+      ctx.font = 'bold 46px "Noto Sans TC", sans-serif';
+      ctx.fillText(`💬 今日搭話成功率：${fortune.social}%`, W / 2, 1385);
+
+      // 幸運色圓點 + 文字
+      ctx.fillStyle = fortune.luckyColor.hex;
+      ctx.beginPath();
+      ctx.arc(W / 2 - 220, 1475, 20, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#E2E8F0';
+      ctx.font = '600 40px "Noto Sans TC", sans-serif';
+      ctx.fillText(`幸運色 ${fortune.luckyColor.name}  ・  小物 ${fortune.luckyItem}`, W / 2 + 25, 1490);
+
+      // 底部浮水印
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.75)';
+      ctx.font = '500 34px "Noto Sans TC", sans-serif';
+      ctx.fillText('StarDaily 星語日報・你的每日星座推播', W / 2, 1790);
+    }
+
+    // =========================================================================
+    // 8. 分頁切換與星空背景
+    // =========================================================================
+    function switchTab(tab) {
+      currentTab = tab;
+      ['daily', 'match', 'settings'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+      });
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.className = active
+          ? 'nav-btn flex flex-col items-center justify-center py-2 rounded-xl text-white bg-violet-500/25 border border-violet-400/30 transition'
+          : 'nav-btn flex flex-col items-center justify-center py-2 rounded-xl text-slate-400 hover:text-slate-200 border border-transparent transition';
+      });
+
+      if (tab === 'daily') renderDailyHome();
+      if (tab === 'match') renderPairMatch();
+      if (tab === 'settings') renderSettingsView();
+    }
+
+    function initStarfield() {
+      const canvas = document.getElementById('starfield');
+      const ctx = canvas.getContext('2d');
+      let stars = [];
+
+      function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        stars = Array.from({ length: 70 }, () => ({
+          x: Math.random() * canvas.width,
+          y: Math.random() * canvas.height,
+          r: Math.random() * 1.4 + 0.3,
+          a: Math.random(),
+          s: (Math.random() * 0.012 + 0.003) * (Math.random() > 0.5 ? 1 : -1)
+        }));
+      }
+
+      function animate() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        stars.forEach(st => {
+          st.a += st.s;
+          if (st.a <= 0.1 || st.a >= 0.95) st.s *= -1;
+          ctx.fillStyle = `rgba(226, 232, 240, ${st.a})`;
+          ctx.beginPath();
+          ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        requestAnimationFrame(animate);
+      }
+
+      window.addEventListener('resize', resize);
+      resize();
+      animate();
+    }
+
+    // =========================================================================
+    // 9. 初始化與事件綁定
+    // =========================================================================
+    window.onload = function() {
+      initStarfield();
+      populateSignSelects();
+
+      if (!config.onboarded) {
+        openOnboarding();
+      } else {
+        renderDailyHome();
+      }
+
+      updateCountdown();
+      setInterval(updateCountdown, 1000);
+
+      // 引導流程按鈕
+      document.getElementById('ob-prev-btn').addEventListener('click', () => {
+        if (obStep > 1) {
+          obStep--;
+          updateObStepView();
+        }
+      });
+
+      document.getElementById('ob-next-btn').addEventListener('click', () => {
+        if (obStep < 3) {
+          obStep++;
+          updateObStepView();
+        } else {
+          config = { ...tempOb, onboarded: true };
+          saveConfig();
+          document.getElementById('onboarding-overlay').classList.add('hidden');
+          populateSignSelects();
+          renderDailyHome();
+          updateCountdown();
+          showToast('設定完成！已為你鎖定每日專屬星語 ✨');
+        }
+      });
+
+      document.querySelectorAll('.ob-time-btn').forEach(btn => {
+        btn.addEventListener('click', () => syncObTimeUI(btn.dataset.time));
+      });
+      document.getElementById('ob-custom-time').addEventListener('change', (e) => {
+        if (e.target.value) syncObTimeUI(e.target.value);
+      });
+      document.getElementById('ob-req-perm-btn').addEventListener('click', requestBrowserNotification);
+
+      // 導覽列與頂部膠囊點擊
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+      document.getElementById('header-countdown-pill').addEventListener('click', () => switchTab('settings'));
+
+      // 測試推播橫幅
+      document.getElementById('test-push-btn').addEventListener('click', triggerDailyNotificationPreview);
+      document.getElementById('push-banner').addEventListener('click', () => {
+        document.getElementById('push-banner').classList.remove('banner-visible');
+        document.getElementById('push-banner').classList.add('banner-hidden');
+      });
+
+      // IG 限動分享卡 Modal
+      document.getElementById('open-story-btn').addEventListener('click', () => {
+        drawStoryCanvas();
+        const modal = document.getElementById('story-modal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      });
+      document.getElementById('close-story-btn').addEventListener('click', () => {
+        const modal = document.getElementById('story-modal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      });
+      document.getElementById('story-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'story-modal') {
+          e.target.classList.add('hidden');
+          e.target.classList.remove('flex');
+        }
+      });
+
+      document.getElementById('copy-story-btn').addEventListener('click', () => {
+        const today = getDateInfo(0);
+        const sign = ZODIAC_SIGNS.find(s => s.id === config.signId);
+        const fortune = getFortune(config.signId, config.toneId, today.seedDate);
+        const text = `✦ 星語日報 StarDaily｜${today.shortDate}\n${sign.symbol} ${sign.name} ${fortune.stars}（今日指數 ${fortune.overall}）\n${fortune.headline}\n💬 今日搭話成功率：${fortune.social}%\n🎨 幸運色：${fortune.luckyColor.name}｜🍀 小物：${fortune.luckyItem}`;
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('今日運勢文案已複製 ✨');
+        } catch (e) {
+          showToast('複製失敗，請手動選取');
+        }
+        document.body.removeChild(ta);
+      });
+
+      document.getElementById('download-story-btn').addEventListener('click', () => {
+        const today = getDateInfo(0);
+        const sign = ZODIAC_SIGNS.find(s => s.id === config.signId);
+        const link = document.createElement('a');
+        link.download = `StarDaily_${sign.name}_${today.seedDate}.png`;
+        link.href = document.getElementById('story-canvas').toDataURL('image/png');
+        link.click();
+        showToast('9:16 限動圖卡已開始下載 📸');
+      });
+
+      // 雙人速配互動
+      document.getElementById('match-sign-1').addEventListener('change', renderPairMatch);
+      document.getElementById('match-sign-2').addEventListener('change', renderPairMatch);
+      document.querySelectorAll('.match-mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          currentMatchMode = btn.dataset.mode;
+          document.querySelectorAll('.match-mode-btn').forEach(b => {
+            const active = b.dataset.mode === currentMatchMode;
+            b.className = `match-mode-btn py-2.5 rounded-xl text-xs font-bold border transition ${
+              active ? 'bg-violet-500/25 border-violet-400 text-white' : 'bg-white/5 border-white/10 text-slate-300'
+            }`;
+          });
+          renderPairMatch();
+        });
+      });
+
+      // 設定頁互動
+      document.getElementById('toggle-notif-btn').addEventListener('click', () => {
+        config.notifyEnabled = !config.notifyEnabled;
+        saveConfig();
+        renderSettingsView();
+        updateCountdown();
+        showToast(config.notifyEnabled ? '已開啟每日自動通知 🔔' : '已暫停每日自動通知');
+      });
+
+      document.getElementById('setting-sign').addEventListener('change', (e) => {
+        config.signId = e.target.value;
+        saveConfig();
+        document.getElementById('match-sign-1').value = config.signId;
+        renderSettingsView();
+        renderDailyHome();
+        showToast('已更新你的專屬星座 ✨');
+      });
+
+      document.querySelectorAll('.setting-tone-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          config.toneId = btn.dataset.tone;
+          saveConfig();
+          renderSettingsView();
+          renderDailyHome();
+          showToast('已切換推播語氣風格');
+        });
+      });
+
+      document.getElementById('setting-time').addEventListener('change', (e) => {
+        if (!e.target.value) return;
+        config.notifyTime = e.target.value;
+        saveConfig();
+        renderSettingsView();
+        updateCountdown();
+        showToast(`每日通知時間已更新為 ${config.notifyTime}`);
+      });
+
+      document.getElementById('setting-req-perm-btn').addEventListener('click', requestBrowserNotification);
+
+      document.getElementById('reset-onboarding-btn').addEventListener('click', () => {
+        config.onboarded = false;
+        saveConfig();
+        openOnboarding();
+      });
+    };
+  </script>
+</body>
+</html>
